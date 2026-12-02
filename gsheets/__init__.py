@@ -15,6 +15,11 @@ from .sheets_tools import (
     rename_sheet,
     duplicate_sheet,
 )
+from .sheets_structure_tools import edit_sheet_structure
+from .sheets_transform_tools import transform_sheet_data
+from .sheets_validation_tools import set_data_validation
+from .sheets_objects_tools import get_sheet_details, manage_sheet_objects
+from .sheets_batch_tools import sheets_batch_update
 
 __all__ = [
     "list_spreadsheets",
@@ -26,4 +31,10 @@ __all__ = [
     "delete_sheet",
     "rename_sheet",
     "duplicate_sheet",
+    "edit_sheet_structure",
+    "transform_sheet_data",
+    "set_data_validation",
+    "get_sheet_details",
+    "manage_sheet_objects",
+    "sheets_batch_update",
 ]

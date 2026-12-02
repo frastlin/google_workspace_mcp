@@ -1,6 +1,6 @@
 # Plan: Full Google Sheets API coverage for workspace-mcp
 
-Status: in progress (phases 1-7 running in parallel from branch `sheets/foundation`)
+Status: complete except deleting this file
 
 Parallel-execution change (2026-12-01): instead of one `sheets_edit_tools.py`, each phase has its own module so parallel branches don't collide: `sheets_structure_tools.py` (3), `sheets_transform_tools.py` (4), `sheets_validation_tools.py` (5), `sheets_objects_tools.py` (6), `sheets_batch_tools.py` (7). The foundation branch already registers them at the bottom of `sheets_tools.py`, adds the tool_tiers.yaml entries, ships `a1_resolver.py` (all helpers except `resolve_a1_in_requests`, which Phase 7 adds), and adds `scripts/live_sheets.py` for live checks.
 Written: 2026-12-01
@@ -361,10 +361,10 @@ Branch: `sheets/phase7-batch`
 ### Phase 8: Wrap-up
 Branch: `sheets/phase8-wrapup`
 
-- [ ] Run `scripts/measure_tool_schemas.py`; record final totals in section 7; confirm the budget test passes.
-- [ ] Update `README.md` Sheets tool list (short entries).
-- [ ] Update the memory or skills that describe Sheets limits, if any mention "can't insert rows" or similar. Search `~/.claude/skills` and `~/.claude/projects/C--Users-brandon/memory` for Sheets workarounds that use Apps Script and note which can now use the tools instead. Do not rewrite skills without asking Brandon.
-- [ ] Full test run: `.venv/Scripts/python.exe -m pytest tests/gsheets -q`.
+- [x] Run `scripts/measure_tool_schemas.py`; record final totals in section 7; confirm the budget test passes.
+- [x] Update `README.md` Sheets tool list (short entries).
+- [x] Update the memory or skills that describe Sheets limits, if any mention "can't insert rows" or similar. Search `~/.claude/skills` and `~/.claude/projects/C--Users-brandon/memory` for Sheets workarounds that use Apps Script and note which can now use the tools instead. Do not rewrite skills without asking Brandon.
+- [x] Full test run: `.venv/Scripts/python.exe -m pytest tests/gsheets -q`.
 - [ ] Delete this plan (section 8).
 
 ## 6. Test spreadsheet and safety
@@ -377,7 +377,7 @@ Branch: `sheets/phase8-wrapup`
 
 - 2026-12-01 baseline (estimated from 5 loaded schemas): about 6,000 tokens for 17 Sheets tools.
 - After Phase 1 (measured with `scripts/measure_tool_schemas.py`, 18 Sheets tools incl. 4 comment tools; `start_google_auth` excluded): before 17,667 chars (~4,416 tokens), after 13,091 chars (~3,272 tokens). Trimmed 11 tools; `read_sheet_values`, `modify_sheet_values` and `format_sheet_range` left for Phases 2 and 5; the comment tools in `core/comments.py` were already one line.
-- After Phase 8: _fill in_
+- After Phase 8: 24 Sheets tools (incl. 4 comment tools), 22,210 chars (~5,552 tokens), under the 30,000-char budget. Net change from the measured baseline: +4,543 chars (~1,136 tokens) for 6 new tools and 3 expanded ones.
 
 ## 8. Deleting this plan
 

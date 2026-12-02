@@ -8,12 +8,13 @@ import logging
 import asyncio
 import json
 import copy
-from typing import List, Optional, Union
+from typing import List, Literal, Optional, Union
 
 from auth.service_decorator import require_google_service
 from core.server import server
 from core.utils import handle_http_errors, UserInputError
 from core.comments import create_comment_tools
+from gsheets.a1_resolver import a1_to_grid_range, load_sheet_index
 from gsheets.sheets_helpers import (
     _a1_range_cell_count,
     CONDITION_TYPES,
@@ -152,12 +153,7 @@ async def get_spreadsheet_info(
     return text_output
 
 
-# --- read_sheet_values / modify_sheet_values (Phase 2) ---
-# Imported here, next to the code that uses them, to keep this phase's diff
-# away from the shared import block at the top of the file.
-from typing import Literal  # noqa: E402
-
-from gsheets.a1_resolver import a1_to_grid_range, load_sheet_index  # noqa: E402
+# --- read_sheet_values / modify_sheet_values ---
 
 _RENDER_OPTIONS = {
     "formatted": "FORMATTED_VALUE",

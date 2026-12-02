@@ -26,6 +26,7 @@ from gsheets.sheets_helpers import (
     _quote_sheet_title_for_a1,
     _split_sheet_and_range,
 )
+from gsheets.sheets_transform_tools import parse_sort_by
 
 logger = logging.getLogger(__name__)
 
@@ -756,17 +757,7 @@ def _parse_sort_by(sort_by: Optional[list[str]]) -> list[dict]:
         return []
     if isinstance(sort_by, str):
         sort_by = [s for s in sort_by.split(",") if s.strip()]
-    specs = []
-    for item in sort_by:
-        text = str(item).strip()
-        desc = text.startswith("-")
-        specs.append(
-            {
-                "dimensionIndex": _col_index(text.lstrip("-+")),
-                "sortOrder": "DESCENDING" if desc else "ASCENDING",
-            }
-        )
-    return specs
+    return parse_sort_by(sort_by)
 
 
 def _parse_criteria(criteria: Optional[dict]) -> list[dict]:

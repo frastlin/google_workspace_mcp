@@ -956,12 +956,19 @@ Saved files expire after 1 hour and are cleaned up automatically.
 
 | Tool | Tier | Description |
 |------|------|-------------|
-| `read_sheet_values` | **Core** | Read cell ranges |
-| `modify_sheet_values` | **Core** | Write/update/clear cells |
+| `read_sheet_values` | **Core** | Read one or many ranges as values, raw numbers or formulas, with paging |
+| `modify_sheet_values` | **Core** | Write, append, batch-write, or clear values/formats/notes |
 | `create_spreadsheet` | **Core** | Create new spreadsheets |
 | `list_spreadsheets` | Extended | List accessible spreadsheets |
 | `get_spreadsheet_info` | Extended | Get spreadsheet metadata |
-| `format_sheet_range` | Extended | Apply colors, number formats, text wrapping, alignment, bold/italic, font size |
+| `format_sheet_range` | Extended | Colors, number formats, wrap, alignment, fonts, underline/strikethrough, borders, rich text, clear formatting |
+| `edit_sheet_structure` | Extended | Insert/delete rows, columns or cells, merge, move, resize, hide, freeze, group, tab color, spreadsheet settings |
+| `transform_sheet_data` | Extended | Copy/cut with paste types, find and replace, sort, shuffle, trim, dedupe, autofill, text to columns, paste data |
+| `get_sheet_details` | Extended | Read tab properties, merges, formats, notes, validation, named/protected ranges, filters, charts, tables, banding, groups |
+| `set_data_validation` | Extended | Dropdowns, checkboxes, number/date/text/email/URL/formula rules |
+| `add/update/delete_conditional_formatting` | Complete | Manage conditional formatting rules |
+| `manage_sheet_objects` | Complete | Named ranges, protected ranges, banding, basic filter, filter views, tables |
+| `sheets_batch_update` | Complete | Raw batchUpdate with A1 ranges and tab names (charts, pivots, slicers, metadata, comments) |
 | `create_sheet` | Complete | Add sheets to existing files |
 | `delete_sheet` | Complete | Delete a sheet (tab) by name or ID |
 | `rename_sheet` | Complete | Rename a sheet (tab) by name or ID |

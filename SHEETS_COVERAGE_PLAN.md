@@ -319,11 +319,11 @@ Branch: `sheets/phase2-values`
 ### Phase 3: Structure
 Branch: `sheets/phase3-structure`
 
-- [ ] `a1_to_dimension_range` and tests.
-- [ ] `sheets_edit_tools.py` created, registered (4.2), `edit_sheet_structure` with every operation in 3.5.
-- [ ] Tests: one per operation checking the exact request body; argument-shape errors for at least insert_rows with a cell range, merge with a single cell, freeze with a cell range.
-- [ ] tool_tiers.yaml entry.
-- [ ] Live check: insert 3 rows, delete them, insert cells shifting right, merge and unmerge, freeze 1 row, hide and unhide a column, group and collapse rows, set a tab color.
+- [x] `a1_to_dimension_range` and tests.
+- [x] `sheets_edit_tools.py` created, registered (4.2), `edit_sheet_structure` with every operation in 3.5.
+- [x] Tests: one per operation checking the exact request body; argument-shape errors for at least insert_rows with a cell range, merge with a single cell, freeze with a cell range.
+- [x] tool_tiers.yaml entry.
+- [x] Live check: insert 3 rows, delete them, insert cells shifting right, merge and unmerge, freeze 1 row, hide and unhide a column, group and collapse rows, set a tab color.
 
 ### Phase 4: Data operations
 Branch: `sheets/phase4-transform`

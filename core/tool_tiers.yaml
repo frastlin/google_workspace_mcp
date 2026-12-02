@@ -89,7 +89,16 @@ sheets:
     - list_spreadsheets
     - get_spreadsheet_info
     - format_sheet_range
+    - edit_sheet_structure
+    - transform_sheet_data
+    - get_sheet_details
+    - set_data_validation
   complete:
+    - add_conditional_formatting
+    - update_conditional_formatting
+    - delete_conditional_formatting
+    - manage_sheet_objects
+    - sheets_batch_update
     - create_sheet
     - delete_sheet
     - rename_sheet

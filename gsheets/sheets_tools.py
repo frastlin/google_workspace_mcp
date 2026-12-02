@@ -1502,3 +1502,10 @@ read_sheet_comments = _comment_tools["read_comments"]
 create_sheet_comment = _comment_tools["create_comment"]
 reply_to_sheet_comment = _comment_tools["reply_to_comment"]
 resolve_sheet_comment = _comment_tools["resolve_comment"]
+
+# Register the extended Sheets tools (see SHEETS_COVERAGE_PLAN.md).
+from gsheets import sheets_structure_tools  # noqa: F401,E402
+from gsheets import sheets_transform_tools  # noqa: F401,E402
+from gsheets import sheets_validation_tools  # noqa: F401,E402
+from gsheets import sheets_objects_tools  # noqa: F401,E402
+from gsheets import sheets_batch_tools  # noqa: F401,E402

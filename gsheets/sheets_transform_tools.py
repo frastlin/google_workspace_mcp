@@ -1,0 +1,10 @@
+"""
+Google Sheets MCP tools: transform_sheet_data (Phase 4).
+
+See SHEETS_COVERAGE_PLAN.md. Tools follow the pattern in sheets_tools.py:
+a thin @server.tool() wrapper around a _..._impl(service, ...) function.
+"""
+
+import logging
+
+logger = logging.getLogger(__name__)

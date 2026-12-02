@@ -152,3 +152,146 @@ def grid_range_shape(grid: dict) -> str:
 
 
 # Phase 7 appends resolve_a1_in_requests() below this line.
+
+# ---------------------------------------------------------------------------
+# resolve_a1_in_requests: A1 strings and tab names inside raw batchUpdate
+# requests. Key lists come from the Request schemas in the API reference:
+# https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/request
+# (checked against https://sheets.googleapis.com/$discovery/rest?version=v4).
+# Only string values are converted; numbers pass through unchanged and dicts
+# are walked recursively.
+# ---------------------------------------------------------------------------
+
+# Keys whose value is a GridRange, or a list of GridRanges.
+GRID_RANGE_KEYS = frozenset(
+    {
+        "range",  # repeatCell, mergeCells, sortRange, NamedRange, BandedRange, ...
+        "ranges",  # ConditionalFormatRule.ranges
+        "source",  # copyPaste, cutPaste, PivotTable, sourceAndDestination, textToColumns
+        "destination",  # copyPaste (cutPaste is overridden below)
+        "sources",  # ChartSourceRange.sources (chart domains and series)
+        "dataRange",  # SlicerSpec.dataRange
+        "gridRange",  # DataFilter.gridRange
+        "unprotectedRanges",  # ProtectedRange.unprotectedRanges
+    }
+)
+
+# Keys whose value is a GridCoordinate (top-left cell of the A1 string).
+GRID_COORDINATE_KEYS = frozenset(
+    {
+        "coordinate",  # pasteData, insertComment
+        "anchorCell",  # OverlayPosition.anchorCell (charts, slicers, images)
+        "dataSourceFormulaCell",  # DataSourceObjectReference
+        "dataSourcePivotTableAnchorCell",
+        "dataSourceTableAnchorCell",
+    }
+)
+
+# Keys whose value is a DimensionRange, or a list of them ("Tab!5:7", "Tab!C:E").
+DIMENSION_RANGE_KEYS = frozenset(
+    {
+        "dimensionRange",  # DeveloperMetadataLocation.dimensionRange
+        "comparisonColumns",  # deleteDuplicates.comparisonColumns
+    }
+)
+
+# Keys that hold an integer sheet ID; a string value is treated as a tab name.
+SHEET_ID_KEYS = frozenset({"sheetId", "sourceSheetId"})
+
+# (parent key, key) pairs that differ from the generic tables above. The parent
+# key is the request type ("cutPaste") or the field holding the object.
+# None means "leave the string alone".
+CONTEXT_OVERRIDES: dict[tuple[Optional[str], str], Optional[str]] = {
+    ("cutPaste", "destination"): "coord",
+    ("updateCells", "start"): "coord",
+    ("insertDimension", "range"): "dim",
+    ("deleteDimension", "range"): "dim",
+    ("addDimensionGroup", "range"): "dim",
+    ("deleteDimensionGroup", "range"): "dim",
+    ("dimensionGroup", "range"): "dim",  # updateDimensionGroup.dimensionGroup
+    ("updateDimensionProperties", "range"): "dim",
+    ("moveDimension", "source"): "dim",
+    ("autoResizeDimensions", "dimensions"): "dim",
+    # DataSourceObjectReference.sheetId is the string ID of a DATA_SOURCE sheet.
+    ("references", "sheetId"): None,
+}
+
+_TARGET_KINDS = ("grid", "coord", "dim")
+
+
+def _key_kind(parent_key: Optional[str], key: str) -> Optional[str]:
+    if (parent_key, key) in CONTEXT_OVERRIDES:
+        return CONTEXT_OVERRIDES[(parent_key, key)]
+    if key in GRID_RANGE_KEYS:
+        return "grid"
+    if key in GRID_COORDINATE_KEYS:
+        return "coord"
+    if key in DIMENSION_RANGE_KEYS:
+        return "dim"
+    if key in SHEET_ID_KEYS:
+        return "sheet"
+    return None
+
+
+def _sheet_id_from_string(value: str, index: SheetIndex) -> int:
+    if value.strip().isdigit() and value not in index.id_to_title.values():
+        return int(value.strip())
+    return index.sheet_id(value)
+
+
+def _convert_string(value: str, kind: str, index: SheetIndex):
+    if kind == "grid":
+        return a1_to_grid_range(value, index)
+    if kind == "coord":
+        return a1_to_grid_coordinate(value, index)
+    if kind == "dim":
+        return a1_to_dimension_range(value, index)
+    return _sheet_id_from_string(value, index)
+
+
+def _resolve_node(node, parent_key: Optional[str], kind: Optional[str], index):
+    if isinstance(node, str):
+        return _convert_string(node, kind, index) if kind else node
+    if isinstance(node, list):
+        return [_resolve_node(item, parent_key, kind, index) for item in node]
+    if not isinstance(node, dict):
+        return node
+    # {"sheet": "Tab"} shorthand. No Sheets API schema has a "sheet" field.
+    if isinstance(node.get("sheet"), str) and "sheetId" not in node:
+        sheet_id = index.sheet_id(node["sheet"])
+        if len(node) == 1 and kind not in _TARGET_KINDS:
+            return sheet_id
+        node = {"sheetId": sheet_id, **{k: v for k, v in node.items() if k != "sheet"}}
+    return {
+        key: _resolve_node(value, key, _key_kind(parent_key, key), index)
+        for key, value in node.items()
+    }
+
+
+def resolve_a1_in_requests(requests: list[dict], index) -> list[dict]:
+    """
+    Return a copy of batchUpdate requests with A1 strings and tab names
+    replaced by GridRange / GridCoordinate / DimensionRange objects and
+    numeric sheet IDs. Unknown tabs raise UserInputError.
+    """
+    return [_resolve_node(r, None, None, index) for r in requests]
+
+
+class _NeedsIndex(Exception):
+    pass
+
+
+class _ProbeIndex:
+    """Stand-in index that signals the first time anything reads it."""
+
+    def __getattr__(self, name):
+        raise _NeedsIndex()
+
+
+def requests_need_sheet_index(requests: list[dict]) -> bool:
+    """True if resolve_a1_in_requests would need the spreadsheet's tab list."""
+    try:
+        resolve_a1_in_requests(requests, _ProbeIndex())
+    except _NeedsIndex:
+        return True
+    return False

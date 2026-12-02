@@ -353,10 +353,10 @@ Branch: `sheets/phase6-objects`
 ### Phase 7: Catch-all
 Branch: `sheets/phase7-batch`
 
-- [ ] `resolve_a1_in_requests` with tests: nested GridRanges, `{"sheet": "Tab"}`, string sheetId, unknown tab error, requests that already use numeric IDs pass through unchanged.
-- [ ] `sheets_batch_update` (3.9).
-- [ ] tool_tiers.yaml entry.
-- [ ] Live check: add a column chart from A1 ranges, add a pivot table with `updateCells`, add a slicer, delete the chart by ID, add and delete developer metadata, delete a comment.
+- [x] `resolve_a1_in_requests` with tests: nested GridRanges, `{"sheet": "Tab"}`, string sheetId, unknown tab error, requests that already use numeric IDs pass through unchanged.
+- [x] `sheets_batch_update` (3.9).
+- [x] tool_tiers.yaml entry.
+- [x] Live check: add a column chart from A1 ranges, add a pivot table with `updateCells`, add a slicer, delete the chart by ID, add and delete developer metadata, delete a comment.
 
 ### Phase 8: Wrap-up
 Branch: `sheets/phase8-wrapup`

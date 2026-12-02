@@ -47,16 +47,7 @@ async def list_spreadsheets(
     user_google_email: str,
     max_results: int = 25,
 ) -> str:
-    """
-    Lists spreadsheets from Google Drive that the user has access to.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        max_results (int): Maximum number of spreadsheets to return. Defaults to 25.
-
-    Returns:
-        str: A formatted list of spreadsheet files (name, ID, modified time).
-    """
+    """Lists spreadsheets in Google Drive, newest first, with name, ID and modified time."""
     logger.info(f"[list_spreadsheets] Invoked. Email: '{user_google_email}'")
 
     files_response = await asyncio.to_thread(
@@ -100,16 +91,7 @@ async def get_spreadsheet_info(
     user_google_email: str,
     spreadsheet_id: str,
 ) -> str:
-    """
-    Gets information about a specific spreadsheet including its sheets.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet to get info for. Required.
-
-    Returns:
-        str: Formatted spreadsheet information including title, locale, and sheets list.
-    """
+    """Gets a spreadsheet's title, locale, and its sheets with IDs, sizes and conditional format rules."""
     logger.info(
         f"[get_spreadsheet_info] Invoked. Email: '{user_google_email}', Spreadsheet ID: {spreadsheet_id}"
     )
@@ -1036,21 +1018,13 @@ async def add_conditional_formatting(
     gradient_points: Optional[Union[str, List[dict]]] = None,
 ) -> str:
     """
-    Adds a conditional formatting rule to a range.
+    Adds a conditional formatting rule (boolean condition or gradient color scale) to a range.
 
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        range_name (str): A1-style range (optionally with sheet name). Required.
-        condition_type (str): Sheets condition type (e.g., NUMBER_GREATER, TEXT_CONTAINS, DATE_BEFORE, CUSTOM_FORMULA).
-        condition_values (Optional[Union[str, List[Union[str, int, float]]]]): Values for the condition; accepts a list or a JSON string representing a list. Depends on condition_type.
-        background_color (Optional[str]): Hex background color to apply when condition matches.
-        text_color (Optional[str]): Hex text color to apply when condition matches.
-        rule_index (Optional[int]): Optional position to insert the rule (0-based) within the sheet's rules.
-        gradient_points (Optional[Union[str, List[dict]]]): List (or JSON list) of gradient points for a color scale. If provided, a gradient rule is created and boolean parameters are ignored.
-
-    Returns:
-        str: Confirmation of the added rule.
+    condition_type: e.g. NUMBER_GREATER, TEXT_CONTAINS, DATE_BEFORE, CUSTOM_FORMULA.
+    condition_values: list or JSON list; meaning depends on condition_type.
+    background_color, text_color: hex, applied when the condition matches.
+    rule_index: 0-based position among the sheet's rules.
+    gradient_points: list or JSON list like [{"type":"MIN","color":"#ffffff"},{"type":"MAX","color":"#ff0000"}]; types MIN, MAX, NUMBER, PERCENT, PERCENTILE. Makes a gradient rule and ignores the boolean parameters.
     """
     logger.info(
         "[add_conditional_formatting] Invoked. Email: '%s', Spreadsheet: %s, Range: %s, Type: %s, Values: %s",
@@ -1161,22 +1135,11 @@ async def update_conditional_formatting(
     gradient_points: Optional[Union[str, List[dict]]] = None,
 ) -> str:
     """
-    Updates an existing conditional formatting rule by index on a sheet.
+    Updates a conditional formatting rule by its 0-based rule_index. Omitted fields keep their current values.
 
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        range_name (Optional[str]): A1-style range to apply the updated rule (optionally with sheet name). If omitted, existing ranges are preserved.
-        rule_index (int): Index of the rule to update (0-based).
-        condition_type (Optional[str]): Sheets condition type. If omitted, the existing rule's type is preserved.
-        condition_values (Optional[Union[str, List[Union[str, int, float]]]]): Values for the condition.
-        background_color (Optional[str]): Hex background color when condition matches.
-        text_color (Optional[str]): Hex text color when condition matches.
-        sheet_name (Optional[str]): Sheet name to locate the rule when range_name is omitted. Defaults to first sheet.
-        gradient_points (Optional[Union[str, List[dict]]]): If provided, updates the rule to a gradient color scale using these points.
-
-    Returns:
-        str: Confirmation of the updated rule and the current rule state.
+    range_name: new A1 range; if omitted, the rule keeps its ranges.
+    sheet_name: sheet holding the rule when range_name is omitted. Defaults to the first sheet.
+    gradient_points: turns the rule into a gradient color scale (same format as add_conditional_formatting).
     """
     logger.info(
         "[update_conditional_formatting] Invoked. Email: '%s', Spreadsheet: %s, Range: %s, Rule Index: %s",
@@ -1355,18 +1318,7 @@ async def delete_conditional_formatting(
     rule_index: int,
     sheet_name: Optional[str] = None,
 ) -> str:
-    """
-    Deletes an existing conditional formatting rule by index on a sheet.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        rule_index (int): Index of the rule to delete (0-based).
-        sheet_name (Optional[str]): Name of the sheet that contains the rule. Defaults to the first sheet if not provided.
-
-    Returns:
-        str: Confirmation of the deletion and the current rule state.
-    """
+    """Deletes a conditional formatting rule by its 0-based rule_index. sheet_name defaults to the first sheet."""
     logger.info(
         "[delete_conditional_formatting] Invoked. Email: '%s', Spreadsheet: %s, Sheet: %s, Rule Index: %s",
         user_google_email,
@@ -1431,17 +1383,7 @@ async def create_spreadsheet(
     title: str,
     sheet_names: Optional[List[str]] = None,
 ) -> str:
-    """
-    Creates a new Google Spreadsheet.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        title (str): The title of the new spreadsheet. Required.
-        sheet_names (Optional[List[str]]): List of sheet names to create. If not provided, creates one sheet with default name.
-
-    Returns:
-        str: Information about the newly created spreadsheet including ID, URL, and locale.
-    """
+    """Creates a new spreadsheet. sheet_names: tabs to create; defaults to one default sheet."""
     logger.info(
         f"[create_spreadsheet] Invoked. Email: '{user_google_email}', Title: {title}"
     )
@@ -1487,17 +1429,7 @@ async def create_sheet(
     spreadsheet_id: str,
     sheet_name: str,
 ) -> str:
-    """
-    Creates a new sheet within an existing spreadsheet.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        sheet_name (str): The name of the new sheet. Required.
-
-    Returns:
-        str: Confirmation message of the successful sheet creation.
-    """
+    """Adds a new sheet (tab) to an existing spreadsheet."""
     logger.info(
         f"[create_sheet] Invoked. Email: '{user_google_email}', Spreadsheet: {spreadsheet_id}, Sheet: {sheet_name}"
     )
@@ -1563,18 +1495,7 @@ async def delete_sheet(
     sheet_name: Optional[str] = None,
     sheet_id: Optional[int] = None,
 ) -> str:
-    """
-    Deletes a sheet (tab) from an existing spreadsheet.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        sheet_name (str): Name of the sheet to delete. Optional if sheet_id is given.
-        sheet_id (int): Numeric sheetId of the sheet to delete. Optional if sheet_name is given. Wins if both are provided.
-
-    Returns:
-        str: Confirmation message of the successful deletion.
-    """
+    """Deletes a sheet (tab). Give sheet_name or sheet_id; sheet_id wins if both are given."""
     logger.info(
         f"[delete_sheet] Invoked. Email: '{user_google_email}', Spreadsheet: {spreadsheet_id}, Name: {sheet_name}, Id: {sheet_id}"
     )
@@ -1624,19 +1545,7 @@ async def rename_sheet(
     sheet_name: Optional[str] = None,
     sheet_id: Optional[int] = None,
 ) -> str:
-    """
-    Renames a sheet (tab) within an existing spreadsheet.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        new_name (str): The new title for the sheet. Required.
-        sheet_name (str): Current name of the sheet. Optional if sheet_id is given.
-        sheet_id (int): Numeric sheetId of the sheet. Optional if sheet_name is given. Wins if both are provided.
-
-    Returns:
-        str: Confirmation message of the successful rename.
-    """
+    """Renames a sheet (tab). Give its current sheet_name or sheet_id; sheet_id wins if both are given."""
     logger.info(
         f"[rename_sheet] Invoked. Email: '{user_google_email}', Spreadsheet: {spreadsheet_id}, From: {sheet_name or sheet_id} To: {new_name}"
     )
@@ -1689,18 +1598,10 @@ async def duplicate_sheet(
     insert_index: Optional[int] = None,
 ) -> str:
     """
-    Duplicates a sheet (tab) within an existing spreadsheet.
+    Duplicates a sheet (tab). Give sheet_name or sheet_id of the source; sheet_id wins if both are given.
 
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        sheet_name (str): Name of the source sheet. Optional if sheet_id is given.
-        sheet_id (int): Numeric sheetId of the source sheet. Optional if sheet_name is given. Wins if both are provided.
-        new_sheet_name (str): Title for the duplicated sheet. Optional; if omitted, Sheets auto-names it ("Copy of <original>").
-        insert_index (int): Zero-based index at which to insert the new sheet. Optional; if omitted, it is appended.
-
-    Returns:
-        str: Confirmation message including the new sheet's name and ID.
+    new_sheet_name: defaults to "Copy of <original>".
+    insert_index: 0-based position for the copy; defaults to the end.
     """
     logger.info(
         f"[duplicate_sheet] Invoked. Email: '{user_google_email}', Spreadsheet: {spreadsheet_id}, Source: {sheet_name or sheet_id}, NewName: {new_sheet_name}"
@@ -1759,22 +1660,9 @@ async def reorder_sheet(
     sheet_id: Optional[int] = None,
 ) -> str:
     """
-    Moves a sheet (tab) to a particular zero-based index within an existing spreadsheet.
+    Moves a sheet (tab) to a new position. Give sheet_name or sheet_id; sheet_id wins if both are given.
 
-    Note: Google's updateSheetProperties interprets `new_index` as the position
-    *before* the move is applied. To make a sheet visually appear at position N
-    after a sheet currently at index N, pass new_index=N+1. The value is sent to
-    Google unchanged so semantics match the Sheets API documentation.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        new_index (int): Zero-based target index for the sheet (before-the-move semantics). Required.
-        sheet_name (str): Name of the sheet to move. Optional if sheet_id is given.
-        sheet_id (int): Numeric sheetId of the sheet to move. Optional if sheet_name is given. Wins if both are provided.
-
-    Returns:
-        str: Confirmation message of the successful reorder.
+    new_index: 0-based, counted before the move (Sheets API semantics). To place a sheet right after the one now at index N, pass N+1.
     """
     logger.info(
         f"[reorder_sheet] Invoked. Email: '{user_google_email}', Spreadsheet: {spreadsheet_id}, Sheet: {sheet_name or sheet_id}, NewIndex: {new_index}"

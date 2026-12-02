@@ -301,11 +301,11 @@ Each phase is one branch, one PR to the fork, merged before the next starts. Bra
 ### Phase 1: Measurement and docstring trimming
 Branch: `sheets/phase1-budget`
 
-- [ ] Write `scripts/measure_tool_schemas.py`. Start the server over stdio with the `fastmcp` or `mcp` Python client, call `list_tools`, print each tool's name and JSON schema size in characters and estimated tokens (characters / 4), sorted, with a total per service. Note: importing `core.server` and calling `server.list_tools()` directly hung on 2026-12-01, so go through a real client session.
-- [ ] Add `tests/gsheets/test_schema_budget.py`: builds the Sheets tool schemas in-process (or with the stdio client if in-process hangs), fails if the total exceeds 30,000 characters. Print the current total in the failure message.
-- [ ] Trim docstrings on all 17 existing Sheets tools to the rules in 2.3. Record the before and after totals in section 7 of this file.
-- [ ] Check that nothing in the skills folder (`~/.claude/skills`) relies on docstring text. Search for tool names there and read each hit.
-- [ ] Live check: run `list_spreadsheets`, `read_sheet_values`, `format_sheet_range` once each.
+- [x] Write `scripts/measure_tool_schemas.py`. Start the server over stdio with the `fastmcp` or `mcp` Python client, call `list_tools`, print each tool's name and JSON schema size in characters and estimated tokens (characters / 4), sorted, with a total per service. Note: importing `core.server` and calling `server.list_tools()` directly hung on 2026-12-01, so go through a real client session.
+- [x] Add `tests/gsheets/test_schema_budget.py`: builds the Sheets tool schemas in-process (or with the stdio client if in-process hangs), fails if the total exceeds 30,000 characters. Print the current total in the failure message.
+- [x] Trim docstrings on all 17 existing Sheets tools to the rules in 2.3. Record the before and after totals in section 7 of this file.
+- [x] Check that nothing in the skills folder (`~/.claude/skills`) relies on docstring text. Search for tool names there and read each hit.
+- [x] Live check: run `list_spreadsheets`, `read_sheet_values`, `format_sheet_range` once each.
 
 ### Phase 2: Reading and writing
 Branch: `sheets/phase2-values`
@@ -376,7 +376,7 @@ Branch: `sheets/phase8-wrapup`
 ## 7. Measurements log
 
 - 2026-12-01 baseline (estimated from 5 loaded schemas): about 6,000 tokens for 17 Sheets tools.
-- After Phase 1: _fill in_
+- After Phase 1 (measured with `scripts/measure_tool_schemas.py`, 18 Sheets tools incl. 4 comment tools; `start_google_auth` excluded): before 17,667 chars (~4,416 tokens), after 13,091 chars (~3,272 tokens). Trimmed 11 tools; `read_sheet_values`, `modify_sheet_values` and `format_sheet_range` left for Phases 2 and 5; the comment tools in `core/comments.py` were already one line.
 - After Phase 8: _fill in_
 
 ## 8. Deleting this plan

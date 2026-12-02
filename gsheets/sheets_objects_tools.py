@@ -1093,15 +1093,21 @@ async def _manage_sheet_objects_impl(
     request = _build_object_request(
         object_type, action, grid, name, object_id, options, first_sheet
     )
-    requests = _table_header_workaround(request) + [request]
+    header = _table_header_workaround(request)
+    requests = header + [request] + header
     resp = await asyncio.to_thread(
         service.spreadsheets()
         .batchUpdate(spreadsheetId=spreadsheet_id, body={"requests": requests})
         .execute
     )
-    replies = resp.get("replies") or [{}]
+    replies = resp.get("replies") or []
+    kind = next(iter(request))
+    reply = next(
+        (r for r in replies if r and kind in r),
+        replies[len(header)] if len(replies) > len(header) else {},
+    )
     titles = index.id_to_title if index else {}
-    return _describe_reply(request, replies[-1] or {}, titles)
+    return _describe_reply(request, reply or {}, titles)
 
 
 def _table_header_workaround(request: dict) -> list[dict]:
@@ -1110,7 +1116,9 @@ def _table_header_workaround(request: dict) -> list[dict]:
     at column A of the sheet, not at the table's own header row, when the table
     doesn't start in column A (seen live 2026-12-01). Write the names into the
     table's header row ourselves and drop columnName from the request; the
-    table then picks the names up from its header cells.
+    table then picks the names up from its header cells. The header write is
+    sent again after the table request because the first table added to a tab
+    resets its first header cell to "Column 1"; rewriting the cell renames it.
     """
     kind = next(iter(request))
     if kind not in ("addTable", "updateTable"):

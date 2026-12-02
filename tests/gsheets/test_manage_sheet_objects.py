@@ -225,6 +225,9 @@ async def test_table_add():
         {"columnIndex": 2, "columnType": "DROPDOWN", "dataValidationRule": {"condition": {
             "type": "ONE_OF_LIST", "values": [{"userEnteredValue": "Open"}, {"userEnteredValue": "Done"}]}}},
     ]}}}
+    # Header rewritten after the table: the first table on a tab resets its
+    # first header cell to "Column 1".
+    assert reqs[2] == reqs[0] and len(reqs) == 3
     assert out == "Added table 'Orders' on Data!A1:C10 (ID tbl1)."
 
 

@@ -310,11 +310,11 @@ Branch: `sheets/phase1-budget`
 ### Phase 2: Reading and writing
 Branch: `sheets/phase2-values`
 
-- [ ] `a1_resolver.py` with `load_sheet_index` and `a1_to_grid_range` (needed by `clear_what`), plus tests.
-- [ ] `read_sheet_values`: `ranges`, `render`, `start_row`, `max_rows` (3.1).
-- [ ] `modify_sheet_values`: `mode`, `clear_what`, `data`, `clear_values` alias (3.2).
-- [ ] Tests: one per new parameter, plus: formula render returns `=SUM(...)`; append reply shows the actual range; batchGet with two tabs; paging message text; `clear_values=True` still works.
-- [ ] Live check on a scratch spreadsheet: write a formula, read it back with each render mode, append two rows, clear formats only.
+- [x] `a1_resolver.py` with `load_sheet_index` and `a1_to_grid_range` (needed by `clear_what`), plus tests.
+- [x] `read_sheet_values`: `ranges`, `render`, `start_row`, `max_rows` (3.1).
+- [x] `modify_sheet_values`: `mode`, `clear_what`, `data`, `clear_values` alias (3.2).
+- [x] Tests: one per new parameter, plus: formula render returns `=SUM(...)`; append reply shows the actual range; batchGet with two tabs; paging message text; `clear_values=True` still works.
+- [x] Live check on a scratch spreadsheet: write a formula, read it back with each render mode, append two rows, clear formats only.
 
 ### Phase 3: Structure
 Branch: `sheets/phase3-structure`

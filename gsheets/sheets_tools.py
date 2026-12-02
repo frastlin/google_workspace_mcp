@@ -170,45 +170,65 @@ async def get_spreadsheet_info(
     return text_output
 
 
-@server.tool()
-@handle_http_errors("read_sheet_values", is_read_only=True, service_type="sheets")
-@require_google_service("sheets", "sheets_read")
-async def read_sheet_values(
+# --- read_sheet_values / modify_sheet_values (Phase 2) ---
+# Imported here, next to the code that uses them, to keep this phase's diff
+# away from the shared import block at the top of the file.
+from typing import Literal  # noqa: E402
+
+from gsheets.a1_resolver import a1_to_grid_range, load_sheet_index  # noqa: E402
+
+_RENDER_OPTIONS = {
+    "formatted": "FORMATTED_VALUE",
+    "raw": "UNFORMATTED_VALUE",
+    "formula": "FORMULA",
+}
+_CLEAR_FIELDS = {"formats": "userEnteredFormat", "notes": "note", "all": "*"}
+_CLEAR_LABELS = {
+    "formats": "formatting",
+    "notes": "notes",
+    "all": "values, formatting, notes and validation",
+}
+
+
+def _parse_json_list(raw, label: str) -> list:
+    """Accept a list or a JSON string holding a list (MCP clients send both)."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError as e:
+            raise UserInputError(f"Invalid JSON format for {label}: {e}")
+    if not isinstance(raw, list):
+        raise UserInputError(
+            f"Invalid {label} structure: must be a list, got {type(raw).__name__}"
+        )
+    return raw
+
+
+def _parse_values_matrix(raw, label: str = "values") -> list:
+    rows = _parse_json_list(raw, label)
+    for i, row in enumerate(rows):
+        if not isinstance(row, list):
+            raise UserInputError(
+                f"Invalid {label} structure: Row {i} must be a list, got {type(row).__name__}"
+            )
+    return rows
+
+
+async def _format_value_range(
     service,
-    user_google_email: str,
     spreadsheet_id: str,
-    range_name: str = "A1:Z1000",
-    include_hyperlinks: bool = False,
+    requested_range: str,
+    value_range: dict,
+    include_hyperlinks: bool,
+    start_row: int,
+    max_rows: int,
 ) -> str:
-    """
-    Reads values from a specific range in a Google Sheet.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        range_name (str): The range to read (e.g., "Sheet1!A1:D10", "A1:D10"). Defaults to "A1:Z1000".
-        include_hyperlinks (bool): If True, also fetch hyperlink metadata for the range.
-            Defaults to False to avoid expensive includeGridData requests.
-
-    Returns:
-        str: The formatted values from the specified range.
-    """
-    logger.info(
-        f"[read_sheet_values] Invoked. Email: '{user_google_email}', Spreadsheet: {spreadsheet_id}, Range: {range_name}"
-    )
-
-    result = await asyncio.to_thread(
-        service.spreadsheets()
-        .values()
-        .get(spreadsheetId=spreadsheet_id, range=range_name)
-        .execute
-    )
-
-    values = result.get("values", [])
+    """Format one ValueRange as numbered rows, plus hyperlink/error sections."""
+    values = value_range.get("values", [])
     if not values:
-        return f"No data found in range '{range_name}' for {user_google_email}."
+        return f"No data found in range '{requested_range}'."
 
-    resolved_range = result.get("range", range_name)
+    resolved_range = value_range.get("range", requested_range)
     detailed_range = _a1_range_for_values(resolved_range, values) or resolved_range
 
     hyperlink_section = ""
@@ -263,21 +283,333 @@ async def read_sheet_values(
                 exc,
             )
 
-    # Format the output as a readable table
-    formatted_rows = []
-    for i, row in enumerate(values, 1):
-        # Pad row with empty strings to show structure
-        padded_row = row + [""] * max(0, len(values[0]) - len(row)) if values else row
-        formatted_rows.append(f"Row {i:2d}: {padded_row}")
+    total = len(values)
+    width = len(values[0])
+    last = min(total, start_row + max_rows - 1)
+    text = f"Read {total} rows from range '{resolved_range}':\n"
+    if start_row > total:
+        text += f"start_row={start_row} is past the last row ({total})."
+    else:
+        formatted_rows = []
+        for i in range(start_row, last + 1):
+            row = values[i - 1]
+            # Pad row with empty strings to show structure
+            padded_row = row + [""] * max(0, width - len(row))
+            formatted_rows.append(f"Row {i:2d}: {padded_row}")
+        text += "\n".join(formatted_rows)
+        if last < total:
+            text += (
+                f"\nRows {start_row} to {last} of {total}. "
+                f"Use start_row={last + 1} for more."
+            )
+    return text + hyperlink_section + detailed_errors_section
 
-    text_output = (
-        f"Successfully read {len(values)} rows from range '{range_name}' in spreadsheet {spreadsheet_id} for {user_google_email}:\n"
-        + "\n".join(formatted_rows[:50])  # Limit to first 50 rows for readability
-        + (f"\n... and {len(values) - 50} more rows" if len(values) > 50 else "")
+
+async def _read_sheet_values_impl(
+    service,
+    spreadsheet_id: str,
+    range_name: Optional[str] = None,
+    ranges: Optional[List[str]] = None,
+    render: str = "formatted",
+    include_hyperlinks: bool = False,
+    start_row: int = 1,
+    max_rows: int = 50,
+) -> str:
+    if ranges and range_name:
+        raise UserInputError("Use either 'range_name' or 'ranges', not both.")
+    if render not in _RENDER_OPTIONS:
+        raise UserInputError(
+            f"render must be one of {', '.join(_RENDER_OPTIONS)}; got '{render}'."
+        )
+    if start_row < 1:
+        raise UserInputError("start_row must be 1 or more.")
+    if max_rows < 1:
+        raise UserInputError("max_rows must be 1 or more.")
+    render_option = _RENDER_OPTIONS[render]
+
+    if ranges:
+        ranges = _parse_json_list(ranges, "ranges")
+        result = await asyncio.to_thread(
+            service.spreadsheets()
+            .values()
+            .batchGet(
+                spreadsheetId=spreadsheet_id,
+                ranges=ranges,
+                valueRenderOption=render_option,
+            )
+            .execute
+        )
+        value_ranges = result.get("valueRanges", [])
+        sections = []
+        for i, requested in enumerate(ranges):
+            vr = value_ranges[i] if i < len(value_ranges) else {}
+            sections.append(
+                await _format_value_range(
+                    service,
+                    spreadsheet_id,
+                    requested,
+                    vr,
+                    include_hyperlinks,
+                    start_row,
+                    max_rows,
+                )
+            )
+        return "\n\n".join(sections)
+
+    range_name = range_name or "A1:Z1000"
+    result = await asyncio.to_thread(
+        service.spreadsheets()
+        .values()
+        .get(
+            spreadsheetId=spreadsheet_id,
+            range=range_name,
+            valueRenderOption=render_option,
+        )
+        .execute
+    )
+    return await _format_value_range(
+        service,
+        spreadsheet_id,
+        range_name,
+        result,
+        include_hyperlinks,
+        start_row,
+        max_rows,
     )
 
-    logger.info(f"Successfully read {len(values)} rows for {user_google_email}.")
-    return text_output + hyperlink_section + detailed_errors_section
+
+@server.tool()
+@handle_http_errors("read_sheet_values", is_read_only=True, service_type="sheets")
+@require_google_service("sheets", "sheets_read")
+async def read_sheet_values(
+    service,
+    user_google_email: str,
+    spreadsheet_id: str,
+    range_name: Optional[str] = None,
+    ranges: Optional[List[str]] = None,
+    render: Literal["formatted", "raw", "formula"] = "formatted",
+    include_hyperlinks: bool = False,
+    start_row: int = 1,
+    max_rows: int = 50,
+) -> str:
+    """
+    Read cell values from one or more ranges of a Google Sheet.
+
+    range_name: A1 range like "Sheet1!A1:D10" (default "A1:Z1000").
+    ranges: several A1 ranges read in one call; use instead of range_name.
+    render: "raw" gives unformatted numbers, "formula" gives formulas.
+    start_row, max_rows: which rows of each result to show (1-based).
+    """
+    logger.info(
+        f"[read_sheet_values] Invoked. Email: '{user_google_email}', Spreadsheet: {spreadsheet_id}, Range: {ranges or range_name}"
+    )
+    return await _read_sheet_values_impl(
+        service,
+        spreadsheet_id,
+        range_name=range_name,
+        ranges=ranges,
+        render=render,
+        include_hyperlinks=include_hyperlinks,
+        start_row=start_row,
+        max_rows=max_rows,
+    )
+
+
+async def _detailed_errors_for(
+    service, spreadsheet_id: str, updated_range: str, updated_values: list
+) -> str:
+    """Error-detail section for values echoed back by a write, or ''."""
+    if not updated_values or not _values_contain_sheets_errors(updated_values):
+        return ""
+    detailed_range = (
+        _a1_range_for_values(updated_range, updated_values) or updated_range
+    )
+    try:
+        errors = await _fetch_detailed_sheet_errors(
+            service, spreadsheet_id, detailed_range
+        )
+        return _format_sheet_error_section(errors=errors, range_label=detailed_range)
+    except Exception as exc:
+        logger.warning(
+            "[modify_sheet_values] Failed fetching detailed error messages for range '%s': %s",
+            detailed_range,
+            exc,
+        )
+        return ""
+
+
+def _echoed_values(response: dict) -> list:
+    return (response.get("updatedData") or {}).get("values", []) or []
+
+
+async def _modify_sheet_values_impl(
+    service,
+    spreadsheet_id: str,
+    range_name: Optional[str] = None,
+    values=None,
+    value_input_option: str = "USER_ENTERED",
+    clear_values: bool = False,
+    mode: str = "write",
+    clear_what: str = "values",
+    data=None,
+) -> str:
+    # clear_values is deprecated: kept as an alias for mode="clear" because
+    # existing skills (crm, timesheet, tiller) still pass it.
+    if clear_values:
+        if mode == "append":
+            raise UserInputError(
+                "clear_values=True cannot be combined with mode='append'."
+            )
+        mode = "clear"
+    if mode not in ("write", "append", "clear"):
+        raise UserInputError(f"mode must be write, append or clear; got '{mode}'.")
+    if clear_what not in ("values", "formats", "notes", "all"):
+        raise UserInputError(
+            f"clear_what must be values, formats, notes or all; got '{clear_what}'."
+        )
+    if clear_what != "values" and mode != "clear":
+        raise UserInputError("clear_what only applies with mode='clear'.")
+
+    # --- several ranges in one values.batchUpdate ---
+    if data is not None:
+        if range_name or values is not None:
+            raise UserInputError(
+                "Use either 'data' or 'range_name'/'values', not both."
+            )
+        if mode != "write":
+            raise UserInputError("'data' only works with mode='write'.")
+        items = _parse_json_list(data, "data")
+        if not items:
+            raise UserInputError("'data' must contain at least one range.")
+        batch = []
+        for i, item in enumerate(items):
+            if not isinstance(item, dict) or "range" not in item or "values" not in item:
+                raise UserInputError(
+                    f"data[{i}] must be an object with 'range' and 'values'."
+                )
+            batch.append(
+                {
+                    "range": item["range"],
+                    "values": _parse_values_matrix(
+                        item["values"], f"data[{i}].values"
+                    ),
+                }
+            )
+        result = await asyncio.to_thread(
+            service.spreadsheets()
+            .values()
+            .batchUpdate(
+                spreadsheetId=spreadsheet_id,
+                body={
+                    "valueInputOption": value_input_option,
+                    "data": batch,
+                    "includeValuesInResponse": True,
+                    "responseValueRenderOption": "FORMATTED_VALUE",
+                },
+            )
+            .execute
+        )
+        responses = result.get("responses", [])
+        lines = [
+            f"Updated {result.get('totalUpdatedCells', 0)} cells in "
+            f"{len(batch)} ranges of spreadsheet {spreadsheet_id}:"
+        ]
+        errors = ""
+        for i, item in enumerate(batch):
+            resp = responses[i] if i < len(responses) else {}
+            updated_range = resp.get("updatedRange", item["range"])
+            lines.append(f"- {updated_range}: {resp.get('updatedCells', 0)} cells")
+            errors += await _detailed_errors_for(
+                service, spreadsheet_id, updated_range, _echoed_values(resp)
+            )
+        return "\n".join(lines) + errors
+
+    if not range_name:
+        raise UserInputError("'range_name' is required unless 'data' is given.")
+
+    # --- clear ---
+    if mode == "clear":
+        if clear_what == "values":
+            result = await asyncio.to_thread(
+                service.spreadsheets()
+                .values()
+                .clear(spreadsheetId=spreadsheet_id, range=range_name)
+                .execute
+            )
+            cleared_range = result.get("clearedRange", range_name)
+            return f"Successfully cleared range '{cleared_range}' in spreadsheet {spreadsheet_id}."
+        index = await load_sheet_index(service, spreadsheet_id)
+        grid = a1_to_grid_range(range_name, index)
+        request = {"updateCells": {"range": grid, "fields": _CLEAR_FIELDS[clear_what]}}
+        await asyncio.to_thread(
+            service.spreadsheets()
+            .batchUpdate(spreadsheetId=spreadsheet_id, body={"requests": [request]})
+            .execute
+        )
+        return (
+            f"Cleared {_CLEAR_LABELS[clear_what]} in range '{range_name}' "
+            f"in spreadsheet {spreadsheet_id}."
+        )
+
+    # --- write / append ---
+    if values is not None:
+        values = _parse_values_matrix(values)
+    if not values:
+        raise UserInputError(
+            "Either 'values' must be provided or 'clear_values' must be True."
+        )
+
+    if mode == "append":
+        result = await asyncio.to_thread(
+            service.spreadsheets()
+            .values()
+            .append(
+                spreadsheetId=spreadsheet_id,
+                range=range_name,
+                valueInputOption=value_input_option,
+                insertDataOption="INSERT_ROWS",
+                includeValuesInResponse=True,
+                responseValueRenderOption="FORMATTED_VALUE",
+                body={"values": values},
+            )
+            .execute
+        )
+        updates = result.get("updates", {}) or {}
+        updated_range = updates.get("updatedRange", range_name)
+        text = (
+            f"Appended {updates.get('updatedRows', 0)} rows to '{updated_range}' "
+            f"in spreadsheet {spreadsheet_id} ({updates.get('updatedCells', 0)} cells)."
+        )
+        return text + await _detailed_errors_for(
+            service, spreadsheet_id, updated_range, _echoed_values(updates)
+        )
+
+    result = await asyncio.to_thread(
+        service.spreadsheets()
+        .values()
+        .update(
+            spreadsheetId=spreadsheet_id,
+            range=range_name,
+            valueInputOption=value_input_option,
+            # NOTE: This increases response payload/shape by including `updatedData`, but lets
+            # us detect Sheets error tokens (e.g. "#VALUE!", "#REF!") without an extra read.
+            includeValuesInResponse=True,
+            responseValueRenderOption="FORMATTED_VALUE",
+            body={"values": values},
+        )
+        .execute
+    )
+    text = (
+        f"Successfully updated range '{range_name}' in spreadsheet {spreadsheet_id}. "
+        f"Updated: {result.get('updatedCells', 0)} cells, "
+        f"{result.get('updatedRows', 0)} rows, {result.get('updatedColumns', 0)} columns."
+    )
+    return text + await _detailed_errors_for(
+        service,
+        spreadsheet_id,
+        result.get("updatedRange", range_name),
+        _echoed_values(result),
+    )
 
 
 @server.tool()
@@ -287,126 +619,36 @@ async def modify_sheet_values(
     service,
     user_google_email: str,
     spreadsheet_id: str,
-    range_name: str,
+    range_name: Optional[str] = None,
     values: Optional[Union[str, List[List[str]]]] = None,
-    value_input_option: str = "USER_ENTERED",
+    value_input_option: Literal["USER_ENTERED", "RAW"] = "USER_ENTERED",
+    mode: Literal["write", "append", "clear"] = "write",
+    clear_what: Literal["values", "formats", "notes", "all"] = "values",
+    data: Optional[List[dict]] = None,
     clear_values: bool = False,
 ) -> str:
     """
-    Modifies values in a specific range of a Google Sheet - can write, update, or clear values.
+    Write, append, or clear cells in a Google Sheet.
 
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        range_name (str): The range to modify (e.g., "Sheet1!A1:D10", "A1:D10"). Required.
-        values (Optional[Union[str, List[List[str]]]]): 2D array of values to write/update. Can be a JSON string or Python list. Required unless clear_values=True.
-        value_input_option (str): How to interpret input values ("RAW" or "USER_ENTERED"). Defaults to "USER_ENTERED".
-        clear_values (bool): If True, clears the range instead of writing values. Defaults to False.
-
-    Returns:
-        str: Confirmation message of the successful modification operation.
+    values: 2D list (or JSON string) of rows.
+    mode: "append" adds rows after the last row with data in range_name.
+    clear_what: what mode="clear" removes.
+    data: [{"range": "A1:B2", "values": [[...]]}, ...] writes several ranges; use instead of range_name/values.
     """
-    operation = "clear" if clear_values else "write"
     logger.info(
-        f"[modify_sheet_values] Invoked. Operation: {operation}, Email: '{user_google_email}', Spreadsheet: {spreadsheet_id}, Range: {range_name}"
+        f"[modify_sheet_values] Invoked. Mode: {'clear' if clear_values else mode}, Email: '{user_google_email}', Spreadsheet: {spreadsheet_id}, Range: {range_name}"
     )
-
-    # Parse values if it's a JSON string (MCP passes parameters as JSON strings)
-    if values is not None and isinstance(values, str):
-        try:
-            parsed_values = json.loads(values)
-            if not isinstance(parsed_values, list):
-                raise ValueError(
-                    f"Values must be a list, got {type(parsed_values).__name__}"
-                )
-            # Validate it's a list of lists
-            for i, row in enumerate(parsed_values):
-                if not isinstance(row, list):
-                    raise ValueError(
-                        f"Row {i} must be a list, got {type(row).__name__}"
-                    )
-            values = parsed_values
-            logger.info(
-                f"[modify_sheet_values] Parsed JSON string to Python list with {len(values)} rows"
-            )
-        except json.JSONDecodeError as e:
-            raise UserInputError(f"Invalid JSON format for values: {e}")
-        except ValueError as e:
-            raise UserInputError(f"Invalid values structure: {e}")
-
-    if not clear_values and not values:
-        raise UserInputError(
-            "Either 'values' must be provided or 'clear_values' must be True."
-        )
-
-    if clear_values:
-        result = await asyncio.to_thread(
-            service.spreadsheets()
-            .values()
-            .clear(spreadsheetId=spreadsheet_id, range=range_name)
-            .execute
-        )
-
-        cleared_range = result.get("clearedRange", range_name)
-        text_output = f"Successfully cleared range '{cleared_range}' in spreadsheet {spreadsheet_id} for {user_google_email}."
-        logger.info(
-            f"Successfully cleared range '{cleared_range}' for {user_google_email}."
-        )
-    else:
-        body = {"values": values}
-
-        result = await asyncio.to_thread(
-            service.spreadsheets()
-            .values()
-            .update(
-                spreadsheetId=spreadsheet_id,
-                range=range_name,
-                valueInputOption=value_input_option,
-                # NOTE: This increases response payload/shape by including `updatedData`, but lets
-                # us detect Sheets error tokens (e.g. "#VALUE!", "#REF!") without an extra read.
-                includeValuesInResponse=True,
-                responseValueRenderOption="FORMATTED_VALUE",
-                body=body,
-            )
-            .execute
-        )
-
-        updated_cells = result.get("updatedCells", 0)
-        updated_rows = result.get("updatedRows", 0)
-        updated_columns = result.get("updatedColumns", 0)
-
-        detailed_errors_section = ""
-        updated_data = result.get("updatedData") or {}
-        updated_values = updated_data.get("values", []) or []
-        if updated_values and _values_contain_sheets_errors(updated_values):
-            updated_range = result.get("updatedRange", range_name)
-            detailed_range = (
-                _a1_range_for_values(updated_range, updated_values) or updated_range
-            )
-            try:
-                errors = await _fetch_detailed_sheet_errors(
-                    service, spreadsheet_id, detailed_range
-                )
-                detailed_errors_section = _format_sheet_error_section(
-                    errors=errors, range_label=detailed_range
-                )
-            except Exception as exc:
-                logger.warning(
-                    "[modify_sheet_values] Failed fetching detailed error messages for range '%s': %s",
-                    detailed_range,
-                    exc,
-                )
-
-        text_output = (
-            f"Successfully updated range '{range_name}' in spreadsheet {spreadsheet_id} for {user_google_email}. "
-            f"Updated: {updated_cells} cells, {updated_rows} rows, {updated_columns} columns."
-        )
-        text_output += detailed_errors_section
-        logger.info(
-            f"Successfully updated {updated_cells} cells for {user_google_email}."
-        )
-
-    return text_output
+    return await _modify_sheet_values_impl(
+        service,
+        spreadsheet_id,
+        range_name=range_name,
+        values=values,
+        value_input_option=value_input_option,
+        clear_values=clear_values,
+        mode=mode,
+        clear_what=clear_what,
+        data=data,
+    )
 
 
 # Internal implementation function for testing

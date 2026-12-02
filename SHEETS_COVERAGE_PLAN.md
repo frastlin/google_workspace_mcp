@@ -345,10 +345,10 @@ Branch: `sheets/phase5-format`
 ### Phase 6: Details and objects
 Branch: `sheets/phase6-objects`
 
-- [ ] `get_sheet_details` (3.4) with tests for each `include` value and the 500-cell cap.
-- [ ] `manage_sheet_objects` (3.8) with one test per object type and action.
-- [ ] tool_tiers.yaml entries.
-- [ ] Live check: add a named range, a protected range (warning only), banding, a basic filter, a filter view, a table; read them all back with `get_sheet_details`; delete them.
+- [x] `get_sheet_details` (3.4) with tests for each `include` value and the 500-cell cap.
+- [x] `manage_sheet_objects` (3.8) with one test per object type and action.
+- [x] tool_tiers.yaml entries.
+- [x] Live check: add a named range, a protected range (warning only), banding, a basic filter, a filter view, a table; read them all back with `get_sheet_details`; delete them.
 
 ### Phase 7: Catch-all
 Branch: `sheets/phase7-batch`

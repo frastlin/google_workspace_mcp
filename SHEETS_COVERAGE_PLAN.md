@@ -336,11 +336,11 @@ Branch: `sheets/phase4-transform`
 ### Phase 5: Formatting and validation
 Branch: `sheets/phase5-format`
 
-- [ ] `format_sheet_range` additions (3.3), including the border spec parser with its own tests (every side, every style, shorthands, bad input).
-- [ ] `rich_text` with tests (single cell only, links, colors).
-- [ ] `set_data_validation` (3.7) with one test per rule.
-- [ ] tool_tiers.yaml entry.
-- [ ] Live check: borders on a block, a cell with a bold word and a link, a dropdown list, checkboxes, then clear validation.
+- [x] `format_sheet_range` additions (3.3), including the border spec parser with its own tests (every side, every style, shorthands, bad input).
+- [x] `rich_text` with tests (single cell only, links, colors).
+- [x] `set_data_validation` (3.7) with one test per rule.
+- [x] tool_tiers.yaml entry.
+- [x] Live check: borders on a block, a cell with a bold word and a link, a dropdown list, checkboxes, then clear validation.
 
 ### Phase 6: Details and objects
 Branch: `sheets/phase6-objects`

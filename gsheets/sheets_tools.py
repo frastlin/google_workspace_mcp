@@ -424,7 +424,13 @@ async def _format_sheet_range_impl(
     bold: Optional[bool] = None,
     italic: Optional[bool] = None,
     font_size: Optional[int] = None,
-) -> str:
+    font_family: Optional[str] = None,
+    underline: Optional[bool] = None,
+    strikethrough: Optional[bool] = None,
+    clear_format: bool = False,
+    borders: Optional[str] = None,
+    rich_text: Optional[List[dict]] = None,
+) -> dict:
     """Internal implementation for format_sheet_range.
 
     Applies formatting to a Google Sheets range including colors, number formats,
@@ -444,10 +450,24 @@ async def _format_sheet_range_impl(
         bold: Whether to apply bold formatting.
         italic: Whether to apply italic formatting.
         font_size: Font size in points.
+        font_family: Font family name (e.g., "Roboto").
+        underline / strikethrough: Text decoration toggles.
+        clear_format: Reset userEnteredFormat on the range first.
+        borders: Compact border spec (see parse_border_spec).
+        rich_text: Formatted text runs for a single cell.
+
+    All requests go in one batchUpdate (clear_format first).
 
     Returns:
         Dictionary with keys: range_name, spreadsheet_id, summary.
     """
+    # Local imports keep this phase's diff away from the shared import block.
+    from gsheets.a1_resolver import a1_to_grid_range, load_sheet_index
+    from gsheets.sheets_validation_tools import (
+        build_rich_text_request,
+        parse_border_spec,
+    )
+
     # Validate at least one formatting option is provided
     has_any_format = any(
         [
@@ -460,14 +480,22 @@ async def _format_sheet_range_impl(
             bold is not None,
             italic is not None,
             font_size is not None,
+            font_family,
+            underline is not None,
+            strikethrough is not None,
+            clear_format,
+            borders,
+            rich_text,
         ]
     )
     if not has_any_format:
         raise UserInputError(
             "Provide at least one formatting option (background_color, text_color, "
             "number_format_type, wrap_strategy, horizontal_alignment, vertical_alignment, "
-            "bold, italic, or font_size)."
+            "bold, italic, font_size, font_family, underline, strikethrough, "
+            "clear_format, borders, or rich_text)."
         )
+    border_fields = parse_border_spec(borders) if borders else None
 
     # Parse colors
     bg_color_parsed = _parse_hex_color(background_color)
@@ -527,16 +555,11 @@ async def _format_sheet_range_impl(
             )
 
     # Get sheet metadata for range parsing
-    metadata = await asyncio.to_thread(
-        service.spreadsheets()
-        .get(
-            spreadsheetId=spreadsheet_id,
-            fields="sheets(properties(sheetId,title))",
-        )
-        .execute
+    sheet_index = await load_sheet_index(service, spreadsheet_id)
+    grid_range = a1_to_grid_range(range_name, sheet_index)
+    rich_text_request = (
+        build_rich_text_request(rich_text, grid_range) if rich_text else None
     )
-    sheets = metadata.get("sheets", [])
-    grid_range = _parse_a1_range(range_name, sheets)
 
     # Build userEnteredFormat and fields list
     user_entered_format = {}
@@ -567,6 +590,18 @@ async def _format_sheet_range_impl(
         text_format["fontSize"] = font_size
         text_format_fields.append("userEnteredFormat.textFormat.fontSize")
 
+    if font_family:
+        text_format["fontFamily"] = font_family
+        text_format_fields.append("userEnteredFormat.textFormat.fontFamily")
+
+    if underline is not None:
+        text_format["underline"] = underline
+        text_format_fields.append("userEnteredFormat.textFormat.underline")
+
+    if strikethrough is not None:
+        text_format["strikethrough"] = strikethrough
+        text_format_fields.append("userEnteredFormat.textFormat.strikethrough")
+
     if text_format:
         user_entered_format["textFormat"] = text_format
         fields.extend(text_format_fields)
@@ -591,14 +626,14 @@ async def _format_sheet_range_impl(
         user_entered_format["verticalAlignment"] = v_align_normalized
         fields.append("userEnteredFormat.verticalAlignment")
 
-    if not user_entered_format:
-        raise UserInputError(
-            "No formatting applied. Verify provided formatting options."
+    # Build requests: clear first, then cell format, rich text, borders.
+    requests = []
+    if clear_format:
+        requests.append(
+            {"repeatCell": {"range": grid_range, "cell": {}, "fields": "userEnteredFormat"}}
         )
-
-    # Build and execute request
-    request_body = {
-        "requests": [
+    if user_entered_format:
+        requests.append(
             {
                 "repeatCell": {
                     "range": grid_range,
@@ -606,8 +641,18 @@ async def _format_sheet_range_impl(
                     "fields": ",".join(fields),
                 }
             }
-        ]
-    }
+        )
+    if rich_text_request:
+        requests.append(rich_text_request)
+    if border_fields:
+        requests.append({"updateBorders": {"range": grid_range, **border_fields}})
+
+    if not requests:
+        raise UserInputError(
+            "No formatting applied. Verify provided formatting options."
+        )
+
+    request_body = {"requests": requests}
 
     await asyncio.to_thread(
         service.spreadsheets()
@@ -617,6 +662,8 @@ async def _format_sheet_range_impl(
 
     # Build confirmation message
     applied_parts = []
+    if clear_format:
+        applied_parts.append("cleared existing formatting")
     if bg_color_parsed:
         applied_parts.append(f"background {background_color}")
     if text_color_parsed:
@@ -638,6 +685,19 @@ async def _format_sheet_range_impl(
         applied_parts.append("italic" if italic else "not italic")
     if font_size is not None:
         applied_parts.append(f"font size {font_size}")
+    if font_family:
+        applied_parts.append(f"font {font_family}")
+    if underline is not None:
+        applied_parts.append("underline" if underline else "no underline")
+    if strikethrough is not None:
+        applied_parts.append("strikethrough" if strikethrough else "no strikethrough")
+    if rich_text_request:
+        run_count = len(
+            rich_text_request["updateCells"]["rows"][0]["values"][0]["textFormatRuns"]
+        )
+        applied_parts.append(f"rich text ({run_count} runs)")
+    if border_fields:
+        applied_parts.append(f"borders {borders}")
 
     summary = ", ".join(applied_parts)
 
@@ -667,36 +727,20 @@ async def format_sheet_range(
     bold: Optional[bool] = None,
     italic: Optional[bool] = None,
     font_size: Optional[int] = None,
+    font_family: Optional[str] = None,
+    underline: Optional[bool] = None,
+    strikethrough: Optional[bool] = None,
+    clear_format: bool = False,
+    borders: Optional[str] = None,
+    rich_text: Optional[List[dict]] = None,
 ) -> str:
     """
-    Applies formatting to a range: colors, number formats, text wrapping,
-    alignment, and text styling.
+    Format a range: colors, number format, wrap, alignment, font, bold/italic/underline/strikethrough, borders, rich text, or clear formatting.
 
-    Colors accept hex strings (#RRGGBB). Number formats follow Sheets types
-    (e.g., NUMBER, CURRENCY, DATE, PERCENT). If no sheet name is provided,
-    the first sheet is used.
-
-    Args:
-        user_google_email (str): The user's Google email address. Required.
-        spreadsheet_id (str): The ID of the spreadsheet. Required.
-        range_name (str): A1-style range (optionally with sheet name). Required.
-        background_color (Optional[str]): Hex background color (e.g., "#FFEECC").
-        text_color (Optional[str]): Hex text color (e.g., "#000000").
-        number_format_type (Optional[str]): Sheets number format type (e.g., "DATE").
-        number_format_pattern (Optional[str]): Custom pattern for the number format.
-        wrap_strategy (Optional[str]): Text wrap strategy - WRAP (wrap text within
-            cell), CLIP (clip text at cell boundary), or OVERFLOW_CELL (allow text
-            to overflow into adjacent empty cells).
-        horizontal_alignment (Optional[str]): Horizontal text alignment - LEFT,
-            CENTER, or RIGHT.
-        vertical_alignment (Optional[str]): Vertical text alignment - TOP, MIDDLE,
-            or BOTTOM.
-        bold (Optional[bool]): Whether to apply bold formatting.
-        italic (Optional[bool]): Whether to apply italic formatting.
-        font_size (Optional[int]): Font size in points.
-
-    Returns:
-        str: Confirmation of the applied formatting.
+    Colors are #RRGGBB. number_format_type: NUMBER, CURRENCY, PERCENT, DATE, TIME, DATE_TIME, TEXT, SCIENTIFIC, NUMBER_WITH_GROUPING. wrap_strategy: WRAP, CLIP, OVERFLOW_CELL. horizontal_alignment: LEFT, CENTER, RIGHT. vertical_alignment: TOP, MIDDLE, BOTTOM.
+    clear_format: reset existing formatting first.
+    borders: comma-separated side:style[:#hex]. Sides top, bottom, left, right, inner_horizontal, inner_vertical, outer, inner, all, none. Styles solid, solid_medium, solid_thick, dashed, dotted, double, none. E.g. "outer:solid_medium,inner:dotted:#999999".
+    rich_text: single cell only; runs like [{"text": "Hi ", "bold": true}, {"text": "docs", "link": "https://...", "color": "#1155CC"}]; also italic, underline, strikethrough, font_family, font_size.
     """
     logger.info(
         "[format_sheet_range] Invoked. Email: '%s', Spreadsheet: %s, Range: %s",
@@ -719,6 +763,12 @@ async def format_sheet_range(
         bold=bold,
         italic=italic,
         font_size=font_size,
+        font_family=font_family,
+        underline=underline,
+        strikethrough=strikethrough,
+        clear_format=clear_format,
+        borders=borders,
+        rich_text=rich_text,
     )
 
     # Build confirmation message with user email

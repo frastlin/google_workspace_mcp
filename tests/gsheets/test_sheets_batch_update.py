@@ -104,3 +104,11 @@ async def test_bad_input_errors():
         await _sheets_batch_update_impl(svc, "ssid", [])
     with pytest.raises(UserInputError):
         await _sheets_batch_update_impl(svc, "ssid", [{"a": {}, "b": {}}])
+
+
+def test_parse_requests_accepts_double_encoded_json():
+    import json as _json
+    from gsheets.sheets_batch_tools import _parse_requests
+
+    reqs = [{"deleteSheet": {"sheetId": 1}}]
+    assert _parse_requests(_json.dumps(_json.dumps(reqs))) == reqs

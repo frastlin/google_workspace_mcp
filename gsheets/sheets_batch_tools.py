@@ -51,6 +51,8 @@ def _parse_requests(requests: Union[List[dict], str]) -> list[dict]:
     if isinstance(requests, str):
         try:
             requests = json.loads(requests)
+            if isinstance(requests, str):  # JSON that was quoted twice
+                requests = json.loads(requests)
         except json.JSONDecodeError as e:
             raise UserInputError(f"requests is not valid JSON: {e}") from e
     if isinstance(requests, dict):

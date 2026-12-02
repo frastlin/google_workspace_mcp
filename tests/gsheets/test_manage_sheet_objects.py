@@ -212,10 +212,17 @@ async def test_table_add():
     svc, out = await run(reply, object_type="table", action="add", range_name="Data!A1:C10", name="Orders",
                          options={"columns": [{"name": "Item", "type": "text"}, {"name": "Qty", "type": "DOUBLE"},
                                               {"name": "Status", "type": "DROPDOWN", "values": ["Open", "Done"]}]})
-    assert sent(svc) == {"addTable": {"table": {"name": "Orders", "range": A1C10, "columnProperties": [
-        {"columnIndex": 0, "columnName": "Item", "columnType": "TEXT"},
-        {"columnIndex": 1, "columnName": "Qty", "columnType": "DOUBLE"},
-        {"columnIndex": 2, "columnName": "Status", "columnType": "DROPDOWN", "dataValidationRule": {"condition": {
+    reqs = svc.spreadsheets().batchUpdate.call_args.kwargs["body"]["requests"]
+    # Column names are written to the header row first (API places columnName
+    # at column A otherwise), then the table is added without columnName.
+    assert reqs[0] == {"updateCells": {
+        "start": {"sheetId": 9, "rowIndex": 0, "columnIndex": 0},
+        "rows": [{"values": [{"userEnteredValue": {"stringValue": n}} for n in ("Item", "Qty", "Status")]}],
+        "fields": "userEnteredValue"}}
+    assert reqs[1] == {"addTable": {"table": {"name": "Orders", "range": A1C10, "columnProperties": [
+        {"columnIndex": 0, "columnType": "TEXT"},
+        {"columnIndex": 1, "columnType": "DOUBLE"},
+        {"columnIndex": 2, "columnType": "DROPDOWN", "dataValidationRule": {"condition": {
             "type": "ONE_OF_LIST", "values": [{"userEnteredValue": "Open"}, {"userEnteredValue": "Done"}]}}},
     ]}}}
     assert out == "Added table 'Orders' on Data!A1:C10 (ID tbl1)."

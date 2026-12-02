@@ -1093,14 +1093,54 @@ async def _manage_sheet_objects_impl(
     request = _build_object_request(
         object_type, action, grid, name, object_id, options, first_sheet
     )
+    requests = _table_header_workaround(request) + [request]
     resp = await asyncio.to_thread(
         service.spreadsheets()
-        .batchUpdate(spreadsheetId=spreadsheet_id, body={"requests": [request]})
+        .batchUpdate(spreadsheetId=spreadsheet_id, body={"requests": requests})
         .execute
     )
     replies = resp.get("replies") or [{}]
     titles = index.id_to_title if index else {}
-    return _describe_reply(request, replies[0] or {}, titles)
+    return _describe_reply(request, replies[-1] or {}, titles)
+
+
+def _table_header_workaround(request: dict) -> list[dict]:
+    """
+    The Sheets API writes TableColumnProperties.columnName into row 1 starting
+    at column A of the sheet, not at the table's own header row, when the table
+    doesn't start in column A (seen live 2026-12-01). Write the names into the
+    table's header row ourselves and drop columnName from the request; the
+    table then picks the names up from its header cells.
+    """
+    kind = next(iter(request))
+    if kind not in ("addTable", "updateTable"):
+        return []
+    table = request[kind]["table"]
+    grid = table.get("range")
+    props = table.get("columnProperties") or []
+    if not grid or not any("columnName" in p for p in props):
+        return []
+    cells = []
+    for p in sorted(props, key=lambda p: p["columnIndex"]):
+        while len(cells) < p["columnIndex"]:
+            cells.append({})
+        name = p.pop("columnName", None)
+        cells.append(
+            {"userEnteredValue": {"stringValue": name}} if name is not None else {}
+        )
+    return [
+        {
+            "updateCells": {
+                "start": {
+                    "sheetId": grid.get("sheetId", 0),
+                    "rowIndex": grid.get("startRowIndex", 0),
+                    "columnIndex": grid.get("startColumnIndex", 0),
+                },
+                "rows": [{"values": cells}],
+                "fields": "userEnteredValue",
+            }
+        }
+    ]
 
 
 @server.tool()

@@ -328,10 +328,10 @@ Branch: `sheets/phase3-structure`
 ### Phase 4: Data operations
 Branch: `sheets/phase4-transform`
 
-- [ ] `transform_sheet_data` with every operation in 3.6.
-- [ ] Tests: one per operation; `copy` with each `paste_type`; `find_replace` with each `scope`; `sort_by` parsing of `"-C"`.
-- [ ] tool_tiers.yaml entry.
-- [ ] Live check: copy a formatted block with `paste_type="all"` and confirm formats came across (use `get_sheet_details` if Phase 6 is done, otherwise a read with Apps Script or a manual look); sort; find and replace; remove duplicates.
+- [x] `transform_sheet_data` with every operation in 3.6.
+- [x] Tests: one per operation; `copy` with each `paste_type`; `find_replace` with each `scope`; `sort_by` parsing of `"-C"`.
+- [x] tool_tiers.yaml entry.
+- [x] Live check: copy a formatted block with `paste_type="all"` and confirm formats came across (use `get_sheet_details` if Phase 6 is done, otherwise a read with Apps Script or a manual look); sort; find and replace; remove duplicates.
 
 ### Phase 5: Formatting and validation
 Branch: `sheets/phase5-format`

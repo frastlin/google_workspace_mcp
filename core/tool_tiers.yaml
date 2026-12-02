@@ -93,6 +93,7 @@ sheets:
     - transform_sheet_data
     - get_sheet_details
     - set_data_validation
+    - copy_sheet_to_spreadsheet
   complete:
     - add_conditional_formatting
     - update_conditional_formatting

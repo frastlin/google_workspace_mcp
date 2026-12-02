@@ -966,6 +966,7 @@ Saved files expire after 1 hour and are cleaned up automatically.
 | `transform_sheet_data` | Extended | Copy/cut with paste types, find and replace, sort, shuffle, trim, dedupe, autofill, text to columns, paste data |
 | `get_sheet_details` | Extended | Read tab properties, merges, formats, notes, validation, named/protected ranges, filters, charts, tables, banding, groups |
 | `set_data_validation` | Extended | Dropdowns, checkboxes, number/date/text/email/URL/formula rules |
+| `copy_sheet_to_spreadsheet` | Extended | Copy tabs to another spreadsheet server-side: an exact copy (or a refusal with reasons), or values and number formats only |
 | `add/update/delete_conditional_formatting` | Complete | Manage conditional formatting rules |
 | `manage_sheet_objects` | Complete | Named ranges, protected ranges, banding, basic filter, filter views, tables |
 | `sheets_batch_update` | Complete | Raw batchUpdate with A1 ranges and tab names (charts, pivots, slicers, metadata, comments) |

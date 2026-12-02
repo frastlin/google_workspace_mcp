@@ -20,6 +20,7 @@ from .sheets_transform_tools import transform_sheet_data
 from .sheets_validation_tools import set_data_validation
 from .sheets_objects_tools import get_sheet_details, manage_sheet_objects
 from .sheets_batch_tools import sheets_batch_update
+from .sheets_copy_tools import copy_sheet_to_spreadsheet
 
 __all__ = [
     "list_spreadsheets",
@@ -37,4 +38,5 @@ __all__ = [
     "get_sheet_details",
     "manage_sheet_objects",
     "sheets_batch_update",
+    "copy_sheet_to_spreadsheet",
 ]

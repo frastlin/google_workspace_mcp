@@ -9,7 +9,6 @@ import asyncio
 import base64
 import ssl
 import mimetypes
-from html.parser import HTMLParser
 from typing import Annotated, Optional, List, Dict, Literal, Any
 
 from email.mime.text import MIMEText
@@ -26,6 +25,7 @@ from core.server import server
 from gmail.gmail_draft_tools import (  # noqa: F401  (registers the draft tools)
     _update_gmail_draft_impl,
     get_gmail_draft,
+    html_to_plain,
     list_gmail_drafts,
     send_gmail_draft,
     update_gmail_draft,
@@ -45,35 +45,10 @@ HTML_BODY_TRUNCATE_LIMIT = 20000
 GMAIL_METADATA_HEADERS = ["Subject", "From", "To", "Cc", "Message-ID", "Date"]
 
 
-class _HTMLTextExtractor(HTMLParser):
-    """Extract readable text from HTML using stdlib."""
-
-    def __init__(self):
-        super().__init__()
-        self._text = []
-        self._skip = False
-
-    def handle_starttag(self, tag, attrs):
-        self._skip = tag in ("script", "style")
-
-    def handle_endtag(self, tag):
-        if tag in ("script", "style"):
-            self._skip = False
-
-    def handle_data(self, data):
-        if not self._skip:
-            self._text.append(data)
-
-    def get_text(self) -> str:
-        return " ".join("".join(self._text).split())
-
-
 def _html_to_text(html: str) -> str:
-    """Convert HTML to readable plain text."""
+    """Convert HTML to readable plain text, keeping paragraphs, list items and link URLs."""
     try:
-        parser = _HTMLTextExtractor()
-        parser.feed(html)
-        return parser.get_text()
+        return html_to_plain(html)
     except Exception:
         return html
 

@@ -269,3 +269,21 @@ class TestDeleteGmailDraftImpl:
             draft_id="specific_draft_id",
         )
         assert "specific_draft_id" in result
+
+
+class TestFormatBodyContentHtml:
+    def test_html_only_body_keeps_paragraphs_lists_and_links(self):
+        from gmail.gmail_tools import _format_body_content
+
+        html = (
+            "<p>This body was edited in place.</p><ol><li>First item.</li>"
+            '<li>The <a href="https://audiom.net">Audiom link</a>.</li></ol>'
+            "<style>p {color: red}</style>"
+        )
+        text = _format_body_content("", html)
+
+        assert text == (
+            "This body was edited in place.\n\n"
+            "- First item.\n"
+            "- The Audiom link (https://audiom.net)."
+        )

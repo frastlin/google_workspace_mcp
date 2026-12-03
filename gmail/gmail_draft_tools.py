@@ -194,7 +194,7 @@ class _PlainTextExtractor(HTMLParser):
     def handle_endtag(self, tag):
         if tag in ("script", "style"):
             self._skip = max(0, self._skip - 1)
-        elif tag in _BLOCK_TAGS:
+        elif tag in _BLOCK_TAGS and tag != "li":
             self.out.append("\n")
         elif tag == "a" and self._href:
             href = self._href.pop()

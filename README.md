@@ -875,6 +875,11 @@ cp .env.oauth21 .env
 | `list_gmail_labels` | Extended | List available labels |
 | `manage_gmail_label` | Extended | Create/update/delete labels |
 | `draft_gmail_message` | Extended | Create drafts |
+| `list_gmail_drafts` | Extended | List drafts with recipients, subject and preview |
+| `get_gmail_draft` | Extended | Read a draft in full, with a rich-text render check |
+| `update_gmail_draft` | Extended | Edit only the fields given, keeping attachments and threading |
+| `send_gmail_draft` | Extended | Send a saved draft |
+| `delete_gmail_draft` | Extended | Delete a draft |
 | `get_gmail_threads_content_batch` | Complete | Batch retrieve thread content |
 | `batch_modify_gmail_message_labels` | Complete | Batch modify labels |
 | `start_google_auth` | Complete | Legacy OAuth 2.0 auth (disabled when OAuth 2.1 is enabled) |

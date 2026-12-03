@@ -47,7 +47,7 @@ export OAUTHLIB_INSECURE_TRANSPORT=1  # Development only
 
 ## 🛠 Tools Reference
 
-### Gmail (11 tools)
+### Gmail (16 tools)
 
 | Tool | Tier | Description |
 |------|------|-------------|
@@ -57,6 +57,11 @@ export OAUTHLIB_INSECURE_TRANSPORT=1  # Development only
 | `send_gmail_message` | Core | Send emails with HTML support, CC/BCC, threading |
 | `get_gmail_thread_content` | Extended | Get complete conversation thread |
 | `draft_gmail_message` | Extended | Create drafts with threading support |
+| `list_gmail_drafts` | Extended | List drafts with recipients, subject and preview |
+| `get_gmail_draft` | Extended | Read a draft in full, with a rich-text render check |
+| `update_gmail_draft` | Extended | Edit only the fields given, keeping attachments and threading |
+| `send_gmail_draft` | Extended | Send a saved draft |
+| `delete_gmail_draft` | Extended | Delete a draft |
 | `list_gmail_labels` | Extended | List all system and user labels |
 | `manage_gmail_label` | Extended | Create, update, delete labels |
 | `modify_gmail_message_labels` | Extended | Add/remove labels (archive, trash, etc.) |
